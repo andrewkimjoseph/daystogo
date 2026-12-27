@@ -3,7 +3,7 @@ import { useAuthState } from "@/lib/useAuthState";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { getISOWeek } from "date-fns";
-import { CalendarDays, ChevronLeft, ChevronRight, Clock } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, Clock, Maximize2, Minimize2 } from "lucide-react";
 import { COUNTDOWNS_QUERY_KEY, countdownsRepo, remainingMs } from "@/lib/countdownsRepo";
 import { categoryMeta } from "@/lib/categories";
 import { PALETTE, tagTextColor } from "@/lib/palette";
@@ -70,7 +70,6 @@ function endMoment(c: Countdown): number {
   return c.endsAt;
 }
 
-
 /**
  * The calendar depends entirely on the viewer's clock and timezone, which the
  * server cannot know. Rendering a neutral shell on the server and mounting the
@@ -109,7 +108,10 @@ function CalendarBody() {
   const { data: countdowns } = useQuery({
     queryKey: [...COUNTDOWNS_QUERY_KEY, source, "calendar-all"],
     queryFn: async () => {
-      const [active, archived] = await Promise.all([countdownsRepo.all(), countdownsRepo.archived()]);
+      const [active, archived] = await Promise.all([
+        countdownsRepo.all(),
+        countdownsRepo.archived(),
+      ]);
       const byId = new Map<string, Countdown>();
       for (const c of [...active, ...archived]) byId.set(c.id, c);
       return [...byId.values()];
@@ -122,8 +124,22 @@ function CalendarBody() {
   const [pane, setPane] = useState<Pane>("days");
   const [yearPage, setYearPage] = useState(() => today.getFullYear());
   const [dir, setDir] = useState<-1 | 0 | 1>(0);
+  const [expanded, setExpanded] = useState(false);
   const swapClass = dir === 1 ? "swap-right" : dir === -1 ? "swap-left" : "swap-zoom";
 
+  useEffect(() => {
+    if (!expanded) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setExpanded(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [expanded]);
 
   useEffect(() => {
     if (!isLoaded || isSignedIn) return;
@@ -200,11 +216,38 @@ function CalendarBody() {
   );
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-      <div className="brut bg-card p-3 sm:p-4">
+    <div
+      className={
+        expanded
+          ? "fixed inset-0 z-50 grid grid-rows-[minmax(0,1fr)_auto] gap-3 overflow-hidden bg-background p-3 sm:p-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] lg:grid-rows-1 lg:gap-4"
+          : "grid gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]"
+      }
+      role={expanded ? "dialog" : undefined}
+      aria-modal={expanded ? true : undefined}
+      aria-label={expanded ? "Expanded calendar" : undefined}
+    >
+      <div className={`brut bg-card p-3 sm:p-4 ${expanded ? "flex h-full min-h-0 flex-col" : ""}`}>
+        <div className="mb-2 flex justify-end">
+          <button
+            type="button"
+            onClick={() => setExpanded((open) => !open)}
+            aria-pressed={expanded}
+            aria-label={expanded ? "Collapse calendar" : "Expand calendar"}
+            title={expanded ? "Collapse" : "Expand"}
+            className="brut-thin brut-press inline-flex h-9 items-center gap-1.5 rounded-none bg-cream px-2.5 text-xs font-bold text-ink uppercase"
+          >
+            {expanded ? (
+              <Minimize2 className="h-4 w-4" strokeWidth={3} aria-hidden="true" />
+            ) : (
+              <Maximize2 className="h-4 w-4" strokeWidth={3} aria-hidden="true" />
+            )}
+            <span className="hidden sm:inline">{expanded ? "Collapse" : "Expand"}</span>
+          </button>
+        </div>
+
         {/* Year row */}
-        <div className="mb-2 flex items-center justify-between gap-2">
-          {arrow("Previous year", "l", () => shiftYear(-1), )}
+        <div className="mb-2 flex shrink-0 items-center justify-between gap-2">
+          {arrow("Previous year", "l", () => shiftYear(-1))}
 
           <button
             type="button"
@@ -223,7 +266,7 @@ function CalendarBody() {
         </div>
 
         {/* Month row */}
-        <div className="mb-2 flex items-center justify-between gap-2">
+        <div className="mb-2 flex shrink-0 items-center justify-between gap-2">
           {arrow("Previous month", "l", () => shiftMonth(-1))}
           <button
             type="button"
@@ -241,14 +284,10 @@ function CalendarBody() {
         {pane === "years" && (
           <div>
             <div className="mb-2 flex items-center justify-between gap-2">
-              {arrow(
-                "Previous years",
-                "l",
-                () => {
-                  setDir(-1);
-                  setYearPage((y) => y - 12);
-                },
-              )}
+              {arrow("Previous years", "l", () => {
+                setDir(-1);
+                setYearPage((y) => y - 12);
+              })}
               <span className="tick-numerals flex-1 text-center text-xs">
                 {years[0]} – {years[years.length - 1]}
               </span>
@@ -300,9 +339,16 @@ function CalendarBody() {
         )}
 
         {pane === "days" && (
-          <div key={`days-${view.y}-${view.m}`} className={`grid ${DAY_GRID} gap-1 ${swapClass}`}>
+          <div
+            key={`days-${view.y}-${view.m}`}
+            className={`grid ${DAY_GRID} gap-1 ${swapClass} ${
+              expanded ? "min-h-0 flex-1 grid-rows-[auto_repeat(6,minmax(0,1fr))]" : ""
+            }`}
+          >
             <span
-              className="pb-1 text-center text-[10px] font-bold uppercase text-muted-foreground"
+              className={`text-center font-bold uppercase text-muted-foreground ${
+                expanded ? "pb-1 text-xs sm:text-sm" : "pb-1 text-[10px]"
+              }`}
               aria-hidden="true"
             >
               W
@@ -310,7 +356,9 @@ function CalendarBody() {
             {WEEKDAYS.map((w, i) => (
               <span
                 key={i}
-                className="pb-1 text-center text-[10px] font-bold uppercase text-muted-foreground"
+                className={`text-center font-bold uppercase text-muted-foreground ${
+                  expanded ? "pb-1 text-xs sm:text-sm" : "pb-1 text-[10px]"
+                }`}
               >
                 {w}
               </span>
@@ -321,7 +369,9 @@ function CalendarBody() {
               return (
                 <Fragment key={thursday.getTime()}>
                   <span
-                    className="tick-numerals flex items-center justify-center text-[10px] font-bold text-muted-foreground"
+                    className={`tick-numerals flex items-center justify-center font-bold text-muted-foreground ${
+                      expanded ? "text-xs sm:text-sm" : "text-[10px]"
+                    }`}
                     aria-label={`Week ${weekNum}`}
                   >
                     {weekNum}
@@ -339,9 +389,17 @@ function CalendarBody() {
                         onClick={() => setSelected(new Date(d))}
                         aria-pressed={isSelected}
                         aria-label={`${d.toDateString()}${marks.length ? `, ${marks.length} countdown${marks.length === 1 ? "" : "s"}` : ""}`}
-                        className={`tick-numerals relative flex h-12 flex-col items-center justify-center gap-1 text-sm sm:h-16 sm:text-base ${
-                          isSelected ? "brut-thin" : ""
-                        } ${past && !isSelected ? "opacity-45" : outside && !isSelected ? "opacity-35" : ""}`}
+                        className={`tick-numerals relative flex flex-col items-center justify-center gap-1 ${
+                          expanded
+                            ? "h-full min-h-0 text-base sm:text-2xl"
+                            : "h-12 text-sm sm:h-16 sm:text-base"
+                        } ${isSelected ? "brut-thin" : ""} ${
+                          past && !isSelected
+                            ? "opacity-45"
+                            : outside && !isSelected
+                              ? "opacity-35"
+                              : ""
+                        }`}
                         style={
                           isSelected
                             ? { backgroundColor: PALETTE.teal, color: PALETTE.cream }
@@ -351,16 +409,18 @@ function CalendarBody() {
                         }
                       >
                         <span>{d.getDate()}</span>
-                        <span className="flex h-2 items-center gap-[3px]">
+                        <span className={`flex items-center gap-[3px] ${expanded ? "h-3" : "h-2"}`}>
                           {marks.slice(0, 3).map((c) => (
                             <span
                               key={c.id}
-                              className="block h-1.5 w-1.5 border border-ink"
+                              className={`block border border-ink ${expanded ? "h-2 w-2" : "h-1.5 w-1.5"}`}
                               style={{ backgroundColor: c.colorTag }}
                             />
                           ))}
                           {marks.length > 3 && (
-                            <span className="text-[9px] leading-none font-bold">+{marks.length - 3}</span>
+                            <span className="text-[9px] leading-none font-bold">
+                              +{marks.length - 3}
+                            </span>
                           )}
                         </span>
                       </button>
@@ -373,12 +433,27 @@ function CalendarBody() {
         )}
       </div>
 
-      <DayPanel date={selected} items={selectedList} isPast={selected.getTime() < todayStart} />
+      <DayPanel
+        date={selected}
+        items={selectedList}
+        isPast={selected.getTime() < todayStart}
+        expanded={expanded}
+      />
     </div>
   );
 }
 
-function DayPanel({ date, items, isPast }: { date: Date; items: Countdown[]; isPast: boolean }) {
+function DayPanel({
+  date,
+  items,
+  isPast,
+  expanded,
+}: {
+  date: Date;
+  items: Countdown[];
+  isPast: boolean;
+  expanded: boolean;
+}) {
   const { format: timerFormat, toggle: toggleFormat } = useTimerFormat();
   // Only ever rendered after hydration, so viewer-locale formatting is safe here.
   const heading = date.toLocaleDateString(undefined, {
@@ -387,7 +462,6 @@ function DayPanel({ date, items, isPast }: { date: Date; items: Countdown[]; isP
     month: "long",
     year: "numeric",
   });
-
 
   const newCountdownLink = isPast ? (
     <p className="text-xs font-bold uppercase text-muted-foreground">
@@ -404,7 +478,11 @@ function DayPanel({ date, items, isPast }: { date: Date; items: Countdown[]; isP
   );
 
   return (
-    <div className="brut flex flex-col gap-3 bg-card p-4">
+    <div
+      className={`brut flex flex-col gap-3 bg-card p-4 ${
+        expanded ? "max-h-[38vh] min-h-0 overflow-y-auto lg:h-full lg:max-h-none" : ""
+      }`}
+    >
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
           <h2 className="text-lg uppercase sm:text-xl">{heading}</h2>
@@ -436,7 +514,9 @@ function DayPanel({ date, items, isPast }: { date: Date; items: Countdown[]; isP
       {items.length === 0 ? (
         <div className="flex flex-col items-start gap-3">
           <p className="font-bold text-muted-foreground">
-            {isPast ? "Nothing landed here." : "A blank day. Suspiciously calm — want to put a clock on something?"}
+            {isPast
+              ? "Nothing landed here."
+              : "A blank day. Suspiciously calm — want to put a clock on something?"}
           </p>
           {newCountdownLink}
         </div>
@@ -444,14 +524,17 @@ function DayPanel({ date, items, isPast }: { date: Date; items: Countdown[]; isP
         <>
           <div className="flex">{newCountdownLink}</div>
 
-        <ul className="flex max-h-72 flex-col gap-2 overflow-y-auto pr-1 sm:max-h-[380px]">
-          {items.map((c) => (
-            <li key={c.id}>
-              <DayPanelRow countdown={c} format={timerFormat} />
-            </li>
-          ))}
-        </ul>
-
+          <ul
+            className={`flex flex-col gap-2 overflow-y-auto pr-1 ${
+              expanded ? "min-h-0 flex-1" : "max-h-72 sm:max-h-[380px]"
+            }`}
+          >
+            {items.map((c) => (
+              <li key={c.id}>
+                <DayPanelRow countdown={c} format={timerFormat} />
+              </li>
+            ))}
+          </ul>
         </>
       )}
     </div>
@@ -488,11 +571,10 @@ function DayPanelRow({ countdown, format }: { countdown: Countdown; format: Time
           {countdown.title}
         </Link>
         <span className="block text-xs tabular-nums text-muted-foreground">
-          {countdown.archivedAt ? "Archived · " : ""}{lapsed ? "Lapsed" : `${landing} · ${text} to go`}
+          {countdown.archivedAt ? "Archived · " : ""}
+          {lapsed ? "Lapsed" : `${landing} · ${text} to go`}
         </span>
       </span>
     </div>
   );
 }
-
-

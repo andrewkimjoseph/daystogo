@@ -1,5 +1,5 @@
-import { Fragment, useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { Fragment, useEffect, useMemo, useState } from "react";
+import { ChevronLeft, ChevronRight, Maximize2, Minimize2 } from "lucide-react";
 import { useHydrated } from "#/hooks/useHydrated";
 import { PALETTE } from "#/lib/palette";
 import { createCountdownUrl } from "#/lib/urls";
@@ -96,7 +96,22 @@ function CalendarBody() {
   const [pane, setPane] = useState<Pane>("days");
   const [yearPage, setYearPage] = useState(() => today.getFullYear());
   const [dir, setDir] = useState<-1 | 0 | 1>(0);
+  const [expanded, setExpanded] = useState(false);
   const swapClass = dir === 1 ? "swap-right" : dir === -1 ? "swap-left" : "swap-zoom";
+
+  useEffect(() => {
+    if (!expanded) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setExpanded(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [expanded]);
 
   const days = useMemo(() => monthGrid(view.y, view.m), [view]);
   const years = useMemo(() => Array.from({ length: 12 }, (_, i) => yearPage + i), [yearPage]);
@@ -151,9 +166,36 @@ function CalendarBody() {
   );
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-      <div className="brut bg-card p-3 sm:p-4">
-        <div className="mb-2 flex items-center justify-between gap-2">
+    <div
+      className={
+        expanded
+          ? "fixed inset-0 z-50 grid grid-rows-[minmax(0,1fr)_auto] gap-3 overflow-hidden bg-background p-3 sm:p-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] lg:grid-rows-1 lg:gap-4"
+          : "grid gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]"
+      }
+      role={expanded ? "dialog" : undefined}
+      aria-modal={expanded ? true : undefined}
+      aria-label={expanded ? "Expanded calendar" : undefined}
+    >
+      <div className={`brut bg-card p-3 sm:p-4 ${expanded ? "flex h-full min-h-0 flex-col" : ""}`}>
+        <div className="mb-2 flex justify-end">
+          <button
+            type="button"
+            onClick={() => setExpanded((open) => !open)}
+            aria-pressed={expanded}
+            aria-label={expanded ? "Collapse calendar" : "Expand calendar"}
+            title={expanded ? "Collapse" : "Expand"}
+            className="brut-thin brut-press inline-flex h-9 items-center gap-1.5 rounded-none bg-cream px-2.5 text-xs font-bold text-ink uppercase"
+          >
+            {expanded ? (
+              <Minimize2 className="h-4 w-4" strokeWidth={3} aria-hidden="true" />
+            ) : (
+              <Maximize2 className="h-4 w-4" strokeWidth={3} aria-hidden="true" />
+            )}
+            <span className="hidden sm:inline">{expanded ? "Collapse" : "Expand"}</span>
+          </button>
+        </div>
+
+        <div className="mb-2 flex shrink-0 items-center justify-between gap-2">
           {arrow("Previous year", "l", () => shiftYear(-1), view.y <= minY)}
           <button
             type="button"
@@ -171,7 +213,7 @@ function CalendarBody() {
           {arrow("Next year", "r", () => shiftYear(1))}
         </div>
 
-        <div className="mb-2 flex items-center justify-between gap-2">
+        <div className="mb-2 flex shrink-0 items-center justify-between gap-2">
           {arrow("Previous month", "l", () => shiftMonth(-1), atFloor)}
           <button
             type="button"
@@ -251,9 +293,16 @@ function CalendarBody() {
         )}
 
         {pane === "days" && (
-          <div key={`days-${view.y}-${view.m}`} className={`grid ${DAY_GRID} gap-1 ${swapClass}`}>
+          <div
+            key={`days-${view.y}-${view.m}`}
+            className={`grid ${DAY_GRID} gap-1 ${swapClass} ${
+              expanded ? "min-h-0 flex-1 grid-rows-[auto_repeat(6,minmax(0,1fr))]" : ""
+            }`}
+          >
             <span
-              className="pb-1 text-center text-[10px] font-bold uppercase text-muted-foreground"
+              className={`text-center font-bold uppercase text-muted-foreground ${
+                expanded ? "pb-1 text-xs sm:text-sm" : "pb-1 text-[10px]"
+              }`}
               aria-hidden="true"
             >
               W
@@ -261,7 +310,9 @@ function CalendarBody() {
             {WEEKDAYS.map((w, i) => (
               <span
                 key={i}
-                className="pb-1 text-center text-[10px] font-bold uppercase text-muted-foreground"
+                className={`text-center font-bold uppercase text-muted-foreground ${
+                  expanded ? "pb-1 text-xs sm:text-sm" : "pb-1 text-[10px]"
+                }`}
               >
                 {w}
               </span>
@@ -272,7 +323,9 @@ function CalendarBody() {
               return (
                 <Fragment key={thursday.getTime()}>
                   <span
-                    className="tick-numerals flex items-center justify-center text-[10px] font-bold text-muted-foreground"
+                    className={`tick-numerals flex items-center justify-center font-bold text-muted-foreground ${
+                      expanded ? "text-xs sm:text-sm" : "text-[10px]"
+                    }`}
                     aria-label={`Week ${weekNum}`}
                   >
                     {weekNum}
@@ -290,9 +343,13 @@ function CalendarBody() {
                         disabled={past}
                         aria-pressed={isSelected}
                         aria-label={d.toDateString()}
-                        className={`tick-numerals relative flex h-12 flex-col items-center justify-center text-sm sm:h-16 sm:text-base ${
-                          isSelected ? "brut-thin" : ""
-                        } ${past ? "pointer-events-none opacity-25" : outside && !isSelected ? "opacity-35" : ""}`}
+                        className={`tick-numerals relative flex flex-col items-center justify-center ${
+                          expanded
+                            ? "h-full min-h-0 text-base sm:text-2xl"
+                            : "h-12 text-sm sm:h-16 sm:text-base"
+                        } ${isSelected ? "brut-thin" : ""} ${
+                          past ? "pointer-events-none opacity-25" : outside && !isSelected ? "opacity-35" : ""
+                        }`}
                         style={
                           isSelected
                             ? { backgroundColor: PALETTE.teal, color: PALETTE.cream }
@@ -312,12 +369,12 @@ function CalendarBody() {
         )}
       </div>
 
-      <DayPanel date={selected} />
+      <DayPanel date={selected} expanded={expanded} />
     </div>
   );
 }
 
-function DayPanel({ date }: { date: Date }) {
+function DayPanel({ date, expanded }: { date: Date; expanded: boolean }) {
   const heading = date.toLocaleDateString(undefined, {
     weekday: "long",
     day: "numeric",
@@ -326,7 +383,11 @@ function DayPanel({ date }: { date: Date }) {
   });
 
   return (
-    <div className="brut flex flex-col gap-3 bg-card p-4">
+    <div
+      className={`brut flex flex-col gap-3 bg-card p-4 ${
+        expanded ? "max-h-[38vh] min-h-0 overflow-y-auto lg:h-full lg:max-h-none" : ""
+      }`}
+    >
       <div>
         <h2 className="text-lg uppercase sm:text-xl">{heading}</h2>
         <p className="text-xs font-bold uppercase text-muted-foreground">Nothing lands here</p>
