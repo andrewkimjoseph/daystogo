@@ -177,24 +177,6 @@ function CalendarBody() {
       aria-label={expanded ? "Expanded calendar" : undefined}
     >
       <div className={`brut bg-card p-3 sm:p-4 ${expanded ? "flex h-full min-h-0 flex-col" : ""}`}>
-        <div className="mb-2 flex justify-end">
-          <button
-            type="button"
-            onClick={() => setExpanded((open) => !open)}
-            aria-pressed={expanded}
-            aria-label={expanded ? "Collapse calendar" : "Expand calendar"}
-            title={expanded ? "Collapse" : "Expand"}
-            className="brut-thin brut-press inline-flex h-9 items-center gap-1.5 rounded-none bg-cream px-2.5 text-xs font-bold text-ink uppercase"
-          >
-            {expanded ? (
-              <Minimize2 className="h-4 w-4" strokeWidth={3} aria-hidden="true" />
-            ) : (
-              <Maximize2 className="h-4 w-4" strokeWidth={3} aria-hidden="true" />
-            )}
-            <span className="hidden sm:inline">{expanded ? "Collapse" : "Expand"}</span>
-          </button>
-        </div>
-
         <div className="mb-2 flex shrink-0 items-center justify-between gap-2">
           {arrow("Previous year", "l", () => shiftYear(-1), view.y <= minY)}
           <button
@@ -211,6 +193,20 @@ function CalendarBody() {
             </span>
           </button>
           {arrow("Next year", "r", () => shiftYear(1))}
+          <button
+            type="button"
+            onClick={() => setExpanded((open) => !open)}
+            aria-pressed={expanded}
+            aria-label={expanded ? "Collapse calendar" : "Expand calendar"}
+            title={expanded ? "Collapse" : "Expand"}
+            className="brut-thin brut-press flex h-9 w-9 shrink-0 items-center justify-center bg-cream"
+          >
+            {expanded ? (
+              <Minimize2 className="h-4 w-4" strokeWidth={3} aria-hidden="true" />
+            ) : (
+              <Maximize2 className="h-4 w-4" strokeWidth={3} aria-hidden="true" />
+            )}
+          </button>
         </div>
 
         <div className="mb-2 flex shrink-0 items-center justify-between gap-2">
